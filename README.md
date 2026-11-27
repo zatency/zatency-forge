@@ -2,7 +2,7 @@
 
 **Deterministic Dataset Sanitization, SHA-256 Deduplication, QLoRA Manifest Compilation, and FP8/AWQ/GGUF VRAM Sizing for 7B–14B Sovereign Small Language Models.**
 
-[![Zatency Platform](https://img.shields.io/badge/Zatency-Platform_v4.2-0F172A?style=flat-square&logo=googlechrome&logoColor=white)](https://zatency.com)
+[![Zatency Platform](https://img.shields.io/badge/Zatency-Platform_v4.2-0F172A?style=flat-square&logo=googlechrome&logoColor=white)](https://github.com/zatency)
 [![Port](https://img.shields.io/badge/Default_Port-8087-2563EB?style=flat-square&logo=fastapi&logoColor=white)](#api-reference)
 [![License](https://img.shields.io/badge/License-Apache_2.0-22C55E?style=flat-square&logo=apache&logoColor=white)](https://www.apache.org/licenses/LICENSE-2.0)
 [![Runtime](https://img.shields.io/badge/Inference-vLLM_and_TensorRT_LLM-76B900?style=flat-square&logo=nvidia&logoColor=white)](https://zatency.com/architecture)
