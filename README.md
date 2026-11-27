@@ -5,8 +5,8 @@
 [![Zatency Platform](https://img.shields.io/badge/Zatency-Platform_v4.2-0F172A?style=flat-square&logo=googlechrome&logoColor=white)](https://zatency.com)
 [![Port](https://img.shields.io/badge/Default_Port-8087-2563EB?style=flat-square&logo=fastapi&logoColor=white)](#api-reference)
 [![License](https://img.shields.io/badge/License-Apache_2.0-22C55E?style=flat-square&logo=apache&logoColor=white)](https://www.apache.org/licenses/LICENSE-2.0)
-[![Runtime](https://img.shields.io/badge/Inference-vLLM_%7C_TensorRT--LLM-76B900?style=flat-square&logo=nvidia&logoColor=white)](https://zatency.com/architecture)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](#quickstart)
+[![Runtime](https://img.shields.io/badge/Inference-vLLM_and_TensorRT_LLM-76B900?style=flat-square&logo=nvidia&logoColor=white)](https://zatency.com/architecture)
+[![Python](https://img.shields.io/badge/Python-3.11_plus-3776AB?style=flat-square&logo=python&logoColor=white)](#quickstart)
 
 ---
 
@@ -18,6 +18,7 @@
 - [Quickstart](#quickstart)
 - [API Reference](#api-reference)
 - [Configuration](#configuration)
+- [Open-Core vs. Enterprise Edition](#open-core-vs-enterprise-edition)
 - [Ecosystem Integration](#ecosystem-integration)
 
 ---
@@ -152,8 +153,30 @@ All endpoints require constant-time Bearer token or OIDC authentication (`Author
 
 ---
 
+## Open-Core vs. Enterprise Edition
+
+| Capability | Community Edition (Apache 2.0) | Zatency Forge Enterprise |
+| :--- | :---: | :---: |
+| Pre-training PII scrubber & SHA-256 dataset deduplication | ✅ | ✅ |
+| QLoRA manifest compiler, VRAM sizing & `vllm serve` generator | ✅ | ✅ |
+| Eval-gated `STAGING` -> `PRODUCTION` model registry | ✅ | ✅ |
+| Multi-node PyTorch FSDP / DeepSpeed GPU training orchestrator | Roadmap | ✅ |
+| Teacher-to-Student synthetic distillation (`70B` -> `8B` SLM) | — | ✅ |
+| NVIDIA TensorRT-LLM & NIM container builder pipeline | — | ✅ |
+
+> **Enterprise Deployment:** Evaluating dedicated VPC deployment, custom fine-tuned SLMs (`zatency-forge`), or enterprise SLAs? [Schedule an Architecture Session](https://zatency.com/contact) or review the [System Architecture Blueprint](https://zatency.com/architecture).
+
+---
+
 ## Ecosystem Integration
 
 - **Upstream Routing:** Quantized SLMs compiled by `zatency-forge` are registered directly as low-latency upstream targets inside **[`zatency-shield`](https://github.com/zatency/zatency-shield)** (`:8080`) and **[`zatency-edge`](https://github.com/zatency/zatency-edge)** (`:8787`).
 - **Pre-Deployment Gating:** Every compiled artifact must pass **[`zatency-eval`](https://github.com/zatency/zatency-eval)** (`:8086`) groundedness and red-team thresholds before promotion from `STAGING` to `PRODUCTION`.
 - **Audit Lineage:** Dataset SHA-256 fingerprints and model promotion hashes are sealed in **[`zatency-ledger`](https://github.com/zatency/zatency-ledger)** (`:8085`) for **EU AI Act** and **SOC 2 Type II** compliance.
+
+
+---
+
+## License
+
+Licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
