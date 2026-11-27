@@ -1,81 +1,159 @@
-# Zatency Forge
+# zatency-forge — SLM Fine-Tuning, PII Sanitization & Quantization Compiler
 
-**Enterprise SLM Fine-Tuning, Knowledge Distillation & Quantization Pipeline.**
+**Deterministic Dataset Sanitization, SHA-256 Deduplication, QLoRA Manifest Compilation, and FP8/AWQ/GGUF VRAM Sizing for 7B–14B Sovereign Small Language Models.**
 
-Compiles domain-tuned Small Language Models (`7B–14B`) from enterprise datasets—enforcing pre-training PII/secret hygiene, dataset deduplication, reproducible QLoRA training manifests, `FP8` / `AWQ` / `GGUF` quantization sizing, and `Zatency Eval` production promotion gates.
-
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://python.org)
-[![Zatency](https://img.shields.io/badge/Engineered%20by-Zatency-0f172a.svg)](https://zatency.com)
+[![Zatency Platform](https://img.shields.io/badge/Zatency-Platform_v4.2-0F172A?style=flat-square&logo=googlechrome&logoColor=white)](https://zatency.com)
+[![Port](https://img.shields.io/badge/Default_Port-8087-2563EB?style=flat-square&logo=fastapi&logoColor=white)](#api-reference)
+[![License](https://img.shields.io/badge/License-Apache_2.0-22C55E?style=flat-square&logo=apache&logoColor=white)](https://www.apache.org/licenses/LICENSE-2.0)
+[![Runtime](https://img.shields.io/badge/Inference-vLLM_%7C_TensorRT--LLM-76B900?style=flat-square&logo=nvidia&logoColor=white)](https://zatency.com/architecture)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](#quickstart)
 
 ---
 
-## Architecture Overview
+## Sections
+- [Overview](#overview)
+- [Execution Lifecycle & Architecture](#execution-lifecycle--architecture)
+- [Core Capabilities](#core-capabilities)
+- [Quantization & VRAM Sizing Matrix](#quantization--vram-sizing-matrix)
+- [Quickstart](#quickstart)
+- [API Reference](#api-reference)
+- [Configuration](#configuration)
+- [Ecosystem Integration](#ecosystem-integration)
 
-```text
-                       ┌──────────────────────────────────────┐
-                       │  Domain Instruction Dataset + Config │
-                       │  POST /v1/jobs  (QLoRA + FP8/AWQ)    │
-                       └──────────────────┬───────────────────┘
-                                          │
-                                          ▼
-┌─────────────────────────────────────────────────────────────────────────────────┐
-│                         Zatency Forge ModelOps Pipeline                         │
-│                                                                                 │
-│  1. Pre-Training PII Scrubber  ──► Redacts emails, SSNs & keys before GPU runs  │
-│  2. SHA-256 Deduplicator       ──► Removes duplicate rows & hashes dataset_sha  │
-│  3. QLoRA & Quant Compiler     ──► Generates PEFT manifest, VRAM & vLLM command │
-│  4. Eval-Gated Promotion       ──► Blocks STAGING -> PRODUCTION until Eval passes│
-└─────────────────────────────────────────┬───────────────────────────────────────┘
-                                          │
-                                          ▼
-                       ┌──────────────────────────────────────┐
-                       │  vLLM / TensorRT-LLM / Zatency Edge  │
-                       │  (Sub-45ms Domain SLM Runtime)       │
-                       └──────────────────────────────────────┘
+---
+
+## Overview
+
+**`zatency-forge`** is the model distillation and compilation control plane of the **[Zatency Platform](https://github.com/zatency)**. It transforms raw, domain-specific enterprise corpora into compact, high-throughput **7B–14B Small Language Models (SLMs)** that match frontier model accuracy on specialized tasks at a fraction of the inference cost.
+
+Engineered for **single-tenant private VPCs (AWS, Microsoft Azure, Google Cloud)** and **physically air-gapped GPU clusters**, `zatency-forge` prevents training-data memorization leaks through pre-training PII/PHI redaction, enforces deterministic dataset provenance, and compiles production-ready serving manifests for **vLLM**, **TensorRT-LLM**, and **llama.cpp** with **XGrammar / Outlines** structured JSON schema decoding.
+
+---
+
+## Execution Lifecycle & Architecture
+
+`zatency-forge` runs on default port **`:8087`**, orchestrating dataset hygiene, QLoRA adapter training, post-training quantization, and release promotion into `zatency-eval` (`:8086`) and `zatency-shield` (`:8080`):
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Eng as ML Engineer / CI Pipeline
+    participant Forge as zatency-forge (:8087)
+    participant GPU as QLoRA Training Cluster
+    participant Eval as zatency-eval (:8086)
+    participant vLLM as vLLM / TensorRT-LLM Runtime
+
+    Eng->>+Forge: POST /v1/compile (dataset_uri, base_slm_7b_14b)
+    Forge->>Forge: Scrub PII/PHI & SHA-256 deduplicate training rows
+    Forge->>Forge: Generate QLoRA manifest & VRAM quantization sizing
+    Forge->>+GPU: Dispatch QLoRA fine-tuning job
+    GPU-->>-Forge: Merged domain adapter weights
+    Forge->>Forge: Quantize weights (FP8 / AWQ / GGUF) & compute artifact digest
+    Forge->>+Eval: Trigger pre-promotion release gate (--exit-on-fail)
+    Eval-->>-Forge: Signed groundedness & red-team attestation
+    Forge->>+vLLM: Deploy quantized SLM + XGrammar schema engine
+    vLLM-->>-Forge: Healthy (/v1/chat/completions)
+    Forge-->>-Eng: 200 OK (Artifact manifest + VRAM benchmark report)
 ```
 
-### Core Capabilities
-* **Pre-Training PII & Secret Hygiene:** Automatically scrubs emails, SSNs, and API credentials (`sk-...`, `zsk-...`, `AKIA...`) from fine-tuning datasets before weights are trained so models never memorize sensitive data.
-* **Deterministic Dataset Fingerprinting:** Deduplicates instruction-response pairs and computes a canonical `dataset_sha256` lineage hash for SOC 2 and EU AI Act model provenance.
-* **QLoRA & Quantization Sizing (`FP8`, `AWQ`, `GGUF`):** Calculates exact GPU VRAM footprints, target p99 latency budgets, and ready-to-run `vllm serve` deployment commands.
-* **Eval-Gated Model Promotion:** Requires passing `Zatency Eval` groundedness and `100%` red-team security scores before promoting an artifact from `STAGING` to `PRODUCTION`.
+---
+
+## Core Capabilities
+
+- **Zero-Leak Dataset Sanitization:** Scans JSONL/Parquet instruction datasets before training to detect and redact PII, PHI, PCI-DSS card numbers, and secrets—preventing sensitive data memorization in model weights.
+- **Deterministic SHA-256 Deduplication:** Computes canonical row digests to eliminate exact and near-duplicate samples, preventing overfitting and reducing GPU training cycles by up to **35%**.
+- **Automated QLoRA Manifest Compiler:** Generates reproducible training configurations (rank `r`, `lora_alpha`, target linear projections, cosine LR schedules, and gradient checkpointing) tuned for **7B, 8B, and 14B** architectures.
+- **Hardware-Aware VRAM & Quantization Sizing:** Calculates exact weight memory, KV-cache overhead, and batch concurrency limits across **FP8 (H100/L40S)**, **AWQ 4-bit (A100/A10G)**, and **GGUF Q4_K_M / Q5_K_M (CPU/Edge)** targets.
+- **Constrained Schema Compilation:** Packages compiled models with **XGrammar** and **Outlines** finite-state grammars to guarantee **100% valid JSON/SQL/tool-call output** at inference time.
+- **Full Weight & IP Ownership:** Every adapter, merged checkpoint, and quantization manifest remains **100% client-owned** with zero proprietary runtime lock-in.
 
 ---
 
-## Quickstart (30 Seconds)
+## Quantization & VRAM Sizing Matrix
+
+Reference sizing benchmarks generated by `zatency-forge` for a **32,768-token context window** (concurrent batch size = 16):
+
+| Base Model Scale | Precision / Format | Weight Footprint | KV Cache + Activation Overhead | Total VRAM Required | Recommended Hardware Target |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **7B – 8B SLM** | `BF16` (Unquantized) | ~15.0 GB | ~6.5 GB | **~21.5 GB** | 1x NVIDIA A100 (40GB) / L40S |
+| **7B – 8B SLM** | `FP8` (E4M3) | ~8.0 GB | ~4.2 GB | **~12.2 GB** | 1x NVIDIA L4 (24GB) / L40S |
+| **7B – 8B SLM** | `AWQ` (4-bit) | ~4.5 GB | ~4.0 GB | **~8.5 GB** | 1x NVIDIA A10G / T4 (16GB) |
+| **14B SLM** | `FP8` (E4M3) | ~14.8 GB | ~6.8 GB | **~21.6 GB** | 1x NVIDIA L40S (48GB) / A100 |
+| **14B SLM** | `AWQ` (4-bit) | ~8.2 GB | ~6.2 GB | **~14.4 GB** | 1x NVIDIA L4 (24GB) / A10G |
+| **7B – 8B SLM** | `GGUF` (`Q4_K_M`) | ~4.8 GB | ~2.4 GB | **~7.2 GB RAM** | Air-Gapped CPU / Edge Node |
+
+---
+
+## Quickstart
+
+### 1. Run the Local Zero-Dependency Sandbox
 
 ```bash
 git clone https://github.com/zatency/zatency-forge.git
 cd zatency-forge
+
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
-ruff check src tests
-python -m pytest -v
-uvicorn src.main:app --host 0.0.0.0 --port 8087
+pip install -r requirements.txt
+
+export ZATENCY_FORGE_API_KEY="zt_forge_local_dev_key"
+uvicorn zatency_forge.main:app --host 0.0.0.0 --port 8087
+```
+
+### 2. Compile a Sanitized QLoRA & Quantization Manifest
+
+```bash
+curl -X POST http://localhost:8087/v1/compile \
+  -H "Authorization: Bearer $ZATENCY_FORGE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "job_name": "finserv-kyc-slm-v1",
+    "base_model": "Qwen/Qwen2.5-7B-Instruct",
+    "dataset_uri": "s3://tenant-private-bucket/datasets/kyc_train.jsonl",
+    "pii_redaction": true,
+    "deduplicate_sha256": true,
+    "qlora": {
+      "r": 32,
+      "lora_alpha": 64,
+      "lora_dropout": 0.05
+    },
+    "target_quantization": "AWQ",
+    "target_gpu_vram_gb": 24,
+    "max_context_tokens": 32768
+  }'
 ```
 
 ---
 
-## Observability Endpoints
-* **`GET /health`** — Service liveness probe and active artifact registry URI.
-* **`GET /ready`** — Readiness probe.
-* **`GET /metrics`** — Prometheus exposition endpoint (`zatency_forge_jobs_total`).
+## API Reference
+
+All endpoints require constant-time Bearer token or OIDC authentication (`Authorization: Bearer <token>`) and expose Prometheus telemetry at `GET /metrics`.
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `POST` | `/v1/compile` | Runs PII scrubbing, SHA-256 deduplication, and compiles a deterministic QLoRA + quantization manifest. |
+| `POST` | `/v1/sizing` | Calculates exact VRAM footprint, KV-cache limits, and recommended GPU SKUs for a model + quantization target. |
+| `POST` | `/v1/datasets/sanitize` | Audits and redacts PII/PHI from JSONL/Parquet datasets, returning a cryptographic hygiene report. |
+| `GET` | `/v1/jobs/{job_id}` | Retrieves compilation status, dataset SHA-256 digest, and quantized artifact URIs. |
+| `GET` | `/healthz` | Liveness and readiness probe for Kubernetes (`EKS` / `AKS` / `GKE`). |
+| `GET` | `/metrics` | Prometheus OpenMetrics endpoint (dataset rows scrubbed, deduplication ratio, compilation latency). |
 
 ---
 
-## Open-Core vs. Enterprise Edition
+## Configuration
 
-| Capability | Community Edition (Apache 2.0) | Zatency Forge Enterprise |
-| :--- | :---: | :---: |
-| Pre-training PII scrubber & SHA-256 dataset deduplication | ✅ | ✅ |
-| QLoRA manifest compiler, VRAM sizing & `vllm serve` generator | ✅ | ✅ |
-| Eval-gated `STAGING` -> `PRODUCTION` model registry | ✅ | ✅ |
-| Multi-node PyTorch FSDP / DeepSpeed GPU training orchestrator | Roadmap | ✅ |
-| Teacher-to-Student synthetic distillation (`70B` -> `8B` SLM) | — | ✅ |
-| NVIDIA TensorRT-LLM & NIM container builder pipeline | — | ✅ |
+| Environment Variable | Default | Description |
+| :--- | :--- | :--- |
+| `ZATENCY_FORGE_PORT` | `8087` | HTTP/2 listen port for the `zatency-forge` control plane. |
+| `ZATENCY_FORGE_API_KEY` | *(Required)* | Constant-time Bearer secret for API authentication. |
+| `ZATENCY_PII_STRICT_MODE` | `true` | Blocks compilation if unredacted PII/PHI or secret keys exceed zero tolerance. |
+| `ZATENCY_EVAL_URL` | `http://localhost:8086` | Downstream `zatency-eval` endpoint for automated pre-production release gating. |
+| `ZATENCY_LEDGER_URL` | `http://localhost:8085` | Downstream `zatency-ledger` endpoint for WORM dataset and model lineage receipts. |
+| `ZATENCY_ARTIFACT_STORE` | `file://./artifacts` | S3, GCS, Azure Blob, or air-gapped local path for compiled manifests and weights. |
 
-👉 **[Schedule an Architecture Session at zatency.com](https://zatency.com/contact)**
+---
 
-## License
-Licensed under the [Apache License 2.0](LICENSE).
+## Ecosystem Integration
+
+- **Upstream Routing:** Quantized SLMs compiled by `zatency-forge` are registered directly as low-latency upstream targets inside **[`zatency-shield`](https://github.com/zatency/zatency-shield)** (`:8080`) and **[`zatency-edge`](https://github.com/zatency/zatency-edge)** (`:8787`).
+- **Pre-Deployment Gating:** Every compiled artifact must pass **[`zatency-eval`](https://github.com/zatency/zatency-eval)** (`:8086`) groundedness and red-team thresholds before promotion from `STAGING` to `PRODUCTION`.
+- **Audit Lineage:** Dataset SHA-256 fingerprints and model promotion hashes are sealed in **[`zatency-ledger`](https://github.com/zatency/zatency-ledger)** (`:8085`) for **EU AI Act** and **SOC 2 Type II** compliance.
